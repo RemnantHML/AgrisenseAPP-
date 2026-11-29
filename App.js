@@ -31,6 +31,8 @@ export default function App() {
           <Stack.Screen name="Login" component={S.Login} options={{ headerShown: false }} />
           <Stack.Screen name="Main" component={Main} options={{ headerShown: false }} />
           <Stack.Screen name="Connect" component={S.Connect} options={{ title: 'Connect device' }} />
+          <Stack.Screen name="SamplingGuide" component={S.SamplingGuide} options={{ title: 'Sampling guide' }} />
+          <Stack.Screen name="SamplingPlan" component={S.SamplingPlan} options={{ title: 'Sampling plan' }} />
           <Stack.Screen name="Area" component={S.Area} />
           <Stack.Screen name="Average" component={S.Average} options={{ title: 'Average soil analysis' }} />
           <Stack.Screen name="Crops" component={S.Crops} options={{ title: 'Crop recommendation' }} />

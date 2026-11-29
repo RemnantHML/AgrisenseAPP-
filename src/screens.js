@@ -22,6 +22,8 @@ import {
 import { PARAMS, ICON, N_AREAS } from './data';
 import { average, evaluateCrops, compatibleCrops, amendments, validate } from './analysis';
 import { currentSeason } from './season';
+import { MAX_ZONE_AREA, parsePlotArea, samplingPlan, formatArea } from './sampling';
+import { SamplingDiagram } from './SamplingDiagram';
 import { scanDevices, connectDevice, readOnce } from './bluetooth';
 
 export function Splash({ navigation }) {
@@ -359,6 +361,96 @@ export function Monitor({ navigation }) {
       ))}
       <P>Collect {N_AREAS} points per hectare in a zigzag (W) pattern. Insert the probe fully at the same depth each time.</P>
       <Btn title={done ? 'Analyze soil' : 'Start monitoring'} onPress={start} />
+      {/* Stage 1 preview only: lets you look at the sampling plan. It does not change the readings below. */}
+      <Btn title="Create sampling plan (preview)" outline onPress={() => navigation.navigate('SamplingGuide')} />
+    </Screen>
+  );
+}
+
+export function SamplingGuide({ navigation }) {
+  const [text, setText] = useState('');
+  const [error, setError] = useState('');
+  const [tooLarge, setTooLarge] = useState(false);
+
+  const change = value => {
+    setText(value);
+    setError('');
+    setTooLarge(false);
+  };
+
+  const create = () => {
+    const parsed = parsePlotArea(text);
+    if (!parsed.ok) {
+      setError(parsed.error);
+      setTooLarge(false);
+      return;
+    }
+    if (parsed.value > MAX_ZONE_AREA) {
+      setError('');
+      setTooLarge(true);
+      return;
+    }
+    setError('');
+    setTooLarge(false);
+    navigation.navigate('SamplingPlan', { area: parsed.value });
+  };
+
+  return (
+    <Screen>
+      <H2>Estimated plot area</H2>
+      <P>Enter the approximate area of the plot you want to assess, in square meters (m²). Decimals are allowed.</P>
+      <TextInput
+        style={st.input}
+        value={text}
+        placeholder="e.g. 18 or 12.5"
+        keyboardType="decimal-pad"
+        onChangeText={change}
+        accessibilityLabel="Estimated plot area in square meters"
+      />
+      {error ? <P style={{ color: C.bad, marginTop: 8 }}>{error}</P> : null}
+      {tooLarge ? (
+        <View style={[st.verdict, { backgroundColor: C.badbg, alignItems: 'flex-start' }]}>
+          <Text style={{ fontWeight: '700', color: C.bad }}>
+            This plot is larger than the recommended {MAX_ZONE_AREA} m² assessment zone. Divide the plot into separate zones of {MAX_ZONE_AREA} m² or less and complete one assessment for each zone.
+          </Text>
+        </View>
+      ) : null}
+      <Btn title="Create sampling plan" onPress={create} />
+    </Screen>
+  );
+}
+
+export function SamplingPlan({ route, navigation }) {
+  const plan = samplingPlan(route.params?.area);
+  if (!plan) {
+    return (
+      <Screen>
+        <P>This sampling plan could not be created. Go back and enter the plot area again.</P>
+        <Btn title="Edit plot area" outline onPress={() => navigation.goBack()} />
+      </Screen>
+    );
+  }
+
+  return (
+    <Screen>
+      <H2>Sampling plan</H2>
+      <Card>
+        <DetailRow label="Estimated plot area" value={`${formatArea(plan.area)} m²`} />
+        <DetailRow label="Required readings" value={String(plan.readings)} />
+        <DetailRow label="Sampling type" value={plan.type} />
+        <DetailRow label="Placement pattern" value={plan.pattern} />
+        <DetailRow label="Approximate spacing" value={plan.spacingText} />
+      </Card>
+
+      <H2>Placement diagram</H2>
+      <SamplingDiagram count={plan.readings} completed={0} current={0} />
+      <P>
+        This diagram is an approximate placement guide, not GPS positions. Collect the readings in numbered order.
+        {plan.spacing === null ? '' : ' The spacing is approximate placement guidance only. It is not the sensor\'s sensing radius or a validated coverage distance.'}
+      </P>
+
+      <P style={{ marginTop: 10 }}>Preview only: this plan is not connected to the reading workflow yet.</P>
+      <Btn title="Edit plot area" outline onPress={() => navigation.goBack()} />
     </Screen>
   );
 }
