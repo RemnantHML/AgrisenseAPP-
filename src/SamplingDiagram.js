@@ -3,13 +3,15 @@ import { View, Text, StyleSheet } from 'react-native';
 import { C } from './ui';
 import { markerLayout } from './sampling';
 
-// A simple plan view of the plot with numbered circles showing where to insert the probe.
-// Built only from View and Text (no images, no network), and sized in percentages so it
-// scales to any screen width. It is an approximate placement guide, not GPS positions.
+// A simple plan view of the plot with numbered circles showing where soil is collected
+// (the sampling holes). It does not show the sensor readings, which are taken later from the
+// prepared sample. Built only from View and Text (no images, no network), and sized in
+// percentages so it scales to any screen width. It is an approximate placement guide, not GPS.
 //
-//   count     how many numbered points to draw (1 to 6)
-//   completed how many points are already done (points 1..completed are green)
-//   current   the point being taken now, counting from 0 (primary green, slightly larger)
+//   count     how many numbered holes to draw (1 to 6)
+//   completed how many holes are already done (holes 1..completed are green)
+//   current   the hole being dug now, counting from 0 (primary green, slightly larger)
+//   Everything else is neutral gray. Numbers stay visible in every state.
 //   Everything else is neutral gray. Numbers stay visible in every state.
 const SIZE = 32;
 const CURRENT_SIZE = 40;
@@ -22,7 +24,7 @@ export function SamplingDiagram({ count, completed = 0, current = 0 }) {
     <View
       style={st.plot}
       accessible
-      accessibilityLabel={`Sampling diagram with ${markers.length} numbered ${markers.length === 1 ? 'point' : 'points'}`}
+      accessibilityLabel={`Sampling hole diagram with ${markers.length} numbered ${markers.length === 1 ? 'hole' : 'holes'}`}
     >
       {markers.map((marker, index) => {
         const isCurrent = index === current && index >= completed;

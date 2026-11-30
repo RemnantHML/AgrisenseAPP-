@@ -22,7 +22,7 @@ import {
 import { PARAMS, ICON, N_AREAS } from './data';
 import { average, evaluateCrops, compatibleCrops, amendments, validate } from './analysis';
 import { currentSeason } from './season';
-import { MAX_ZONE_AREA, parsePlotArea, samplingPlan, formatArea } from './sampling';
+import { MAX_ZONE_AREA, parsePlotArea, samplingPlan, formatArea, preparationSteps, CONSISTENCY_NOTE } from './sampling';
 import { SamplingDiagram } from './SamplingDiagram';
 import { scanDevices, connectDevice, readOnce } from './bluetooth';
 
@@ -436,21 +436,74 @@ export function SamplingPlan({ route, navigation }) {
       <H2>Sampling plan</H2>
       <Card>
         <DetailRow label="Estimated plot area" value={`${formatArea(plan.area)} m²`} />
-        <DetailRow label="Required readings" value={String(plan.readings)} />
+        <DetailRow label="Sampling holes" value={String(plan.holes)} />
         <DetailRow label="Sampling type" value={plan.type} />
         <DetailRow label="Placement pattern" value={plan.pattern} />
         <DetailRow label="Approximate spacing" value={plan.spacingText} />
       </Card>
 
-      <H2>Placement diagram</H2>
-      <SamplingDiagram count={plan.readings} completed={0} current={0} />
+      <H2>Sampling hole diagram</H2>
+      <SamplingDiagram count={plan.holes} completed={0} current={0} />
       <P>
-        This diagram is an approximate placement guide, not GPS positions. Collect the readings in numbered order.
-        {plan.spacing === null ? '' : ' The spacing is approximate placement guidance only. It is not the sensor\'s sensing radius or a validated coverage distance.'}
+        The numbered circles show where to collect soil. This is an approximate placement guide, not GPS positions. Work through the holes in numbered order.
+        {plan.spacing === null ? '' : ' The spacing is approximate placement guidance between sampling holes only.'}
+      </P>
+      <P style={{ marginTop: 6 }}>The three sensor readings are taken later, from the prepared soil sample.</P>
+
+      <Btn title="Confirm sampling plan" onPress={() => navigation.navigate('SamplingPrep', { area: plan.area })} />
+      <Btn title="Edit plot area" outline onPress={() => navigation.goBack()} />
+    </Screen>
+  );
+}
+
+export function SamplingPrep({ route, navigation }) {
+  const plan = samplingPlan(route.params?.area);
+  if (!plan) {
+    return (
+      <Screen>
+        <P>This sampling plan could not be found. Go back and enter the plot area again.</P>
+        <Btn title="Back to sampling plan" outline onPress={() => navigation.goBack()} />
+      </Screen>
+    );
+  }
+  const steps = preparationSteps(plan.holes);
+
+  // Stage 1 preview: nothing is stored yet and measurement is not affected.
+  const ready = () => {
+    navigation.popToTop();
+    navigation.navigate('Main', { screen: 'Monitor' });
+  };
+
+  return (
+    <Screen>
+      <H2>Soil preparation guide</H2>
+      <P>
+        Prepare one composite soil sample. For this plot ({formatArea(plan.area)} m²) you will collect soil from {plan.holes} sampling {plan.holes === 1 ? 'hole' : 'holes'}.
       </P>
 
-      <P style={{ marginTop: 10 }}>Preview only: this plan is not connected to the reading workflow yet.</P>
-      <Btn title="Edit plot area" outline onPress={() => navigation.goBack()} />
+      <H2>Sampling hole diagram</H2>
+      <SamplingDiagram count={plan.holes} completed={0} current={0} />
+      <P>The numbered circles show where to collect soil. This is an approximate placement guide, not GPS positions.</P>
+
+      <H2>Steps</H2>
+      <Card>
+        {steps.map((step, index) => (
+          <View key={index} style={{ flexDirection: 'row', marginBottom: index === steps.length - 1 ? 0 : 10 }}>
+            <Text style={{ width: 26, fontWeight: '700', color: C.g }}>{index + 1}.</Text>
+            <Text style={{ flex: 1, color: C.ink, lineHeight: 20 }}>{step}</Text>
+          </View>
+        ))}
+      </Card>
+
+      <H2>Then take the sensor readings</H2>
+      <P>
+        When the sample is ready, you will take three sensor readings from this same cup or bucket. For each reading, withdraw the probe and reinsert it at a different position in the prepared soil, where possible.
+      </P>
+      <P style={{ marginTop: 6 }}>{CONSISTENCY_NOTE}</P>
+
+      <P style={{ marginTop: 10 }}>Preview only: pressing the button below does not save anything or start sensor measurement yet.</P>
+      <Btn title="Composite sample is ready" onPress={ready} />
+      <Btn title="Back to sampling plan" outline onPress={() => navigation.goBack()} />
     </Screen>
   );
 }
