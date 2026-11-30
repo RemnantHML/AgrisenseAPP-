@@ -757,6 +757,10 @@ export function Amend({ navigation }) {
   );
 }
 
+// Number of compatible crops saved with a record. A record that has no list (for example one that
+// came back from the cloud without an empty array) counts as 0 instead of crashing the list.
+const compatibleCount = record => (Array.isArray(record.compatible) ? record.compatible.length : 0);
+
 export function Records({ navigation }) {
   const { records } = useApp();
   return (
@@ -766,11 +770,11 @@ export function Records({ navigation }) {
         <Card key={record.id} onPress={() => navigation.navigate('RecordDetail', { id: record.id })}>
           <Row>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontWeight: '700' }}>{record.name}</Text>
+              <Text style={{ fontWeight: '700' }}>{record.name || 'Untitled session'}</Text>
               <P>{new Date(record.date).toLocaleString()} · {record.synced ? 'synced' : 'on this phone'}</P>
               {record.location ? <P>{record.location}</P> : null}
             </View>
-            <Tag text={`${record.compatible.length} compatible`} kind={record.compatible.length ? 'ok' : 'bad'} />
+            <Tag text={`${compatibleCount(record)} compatible`} kind={compatibleCount(record) ? 'ok' : 'bad'} />
           </Row>
         </Card>
       )) : <P>No records yet. Complete a monitoring session and tap Save assessment.</P>}

@@ -113,7 +113,7 @@ export function AppProvider({ children }) {
   // Older records (and callers that pass nothing) simply have no "amendments" field.
   const saveRecord = (avg, compatible, amendments) => {
     const record = { id: String(Date.now()), name: session.name || 'Untitled session', location: session.location,
-      date: new Date().toISOString(), avg, pref, compatible, ...(Array.isArray(amendments) ? { amendments } : {}),
+      date: new Date().toISOString(), avg, pref, compatible, ...(Array.isArray(amendments) ? { amendments, amendmentsSaved: true } : {}),
       ...(typeof plotArea === 'number' ? { plotArea } : {}),
       areas: readings, thresholdsVersion: THRESHOLDS_VERSION, synced: false };
     updateRecords(ownerRef.current, list => [record, ...list]);
