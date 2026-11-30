@@ -910,9 +910,34 @@ export function RecordDetail({ route, navigation }) {
 }
 
 export function Sync() {
-  const { sync, lastSync, records } = useApp();
+  const { owner, sync, lastSync, records, retrieveCloudRecords } = useApp();
   const [message, setMessage] = useState('');
+  const [retrieving, setRetrieving] = useState(false);
+  const isGuest = owner === GUEST_OWNER;
+  const ownerNow = useRef(owner); // always the CURRENT owner, so a late result for another account is ignored
+  ownerNow.current = owner;
   const pending = records.filter(record => !record.synced).length;
+
+  // Manual download of this account's cloud records. Never runs automatically.
+  const retrieve = async () => {
+    if (retrieving || isGuest) return;
+    const startOwner = owner;
+    setRetrieving(true);
+    try {
+      const result = await retrieveCloudRecords();
+      if (!result || ownerNow.current !== startOwner) return; // the account changed meanwhile: ignore
+      const lines = [result.added > 0 ? `Retrieved ${result.added} new record(s) from the cloud.` : 'No new cloud records. Your records are up to date.'];
+      if (result.marked > 0) lines.push(`${result.marked} record(s) on this phone were already in the cloud and are now marked synced.`);
+      if (result.stale > 0) lines.push(`${result.stale} record(s) on this phone are marked synced but were not found in the cloud. They were kept on this phone.`);
+      if (result.skipped > 0) lines.push(`${result.skipped} cloud record(s) could not be read and were skipped.`);
+      setMessage(lines.join('\n'));
+    } catch (error) {
+      if (ownerNow.current !== startOwner) return;
+      setMessage(error?.message || 'Cloud records could not be retrieved. Your records on this phone were not changed. Please try again.');
+    } finally {
+      setRetrieving(false);
+    }
+  };
 
   return (
     <Screen>
@@ -934,7 +959,13 @@ export function Sync() {
           setMessage(error?.message || 'Sync failed.');
         }
       }} />
+      <Btn title={retrieving ? 'Retrieving…' : 'Retrieve cloud records'} outline onPress={retrieve} disabled={isGuest || retrieving} />
       <P style={{ marginTop: 8 }}>Records are saved on this phone first. They are uploaded to the cloud only when you tap Sync now with an internet connection.</P>
+      <P style={{ marginTop: 6 }}>
+        {isGuest
+          ? 'Cloud retrieval is available only when you are signed in with an email account. Guest records stay on this phone.'
+          : 'Retrieve cloud records downloads records saved to your account from other devices. It never removes records from this phone.'}
+      </P>
     </Screen>
   );
 }

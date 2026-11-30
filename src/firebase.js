@@ -10,7 +10,7 @@ import {
   sendPasswordResetEmail,
   onAuthStateChanged,
 } from 'firebase/auth';
-import { getDatabase, ref, update, onValue, goOnline, goOffline } from 'firebase/database';
+import { getDatabase, ref, update, get, onValue, goOnline, goOffline } from 'firebase/database';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const config = {
@@ -156,7 +156,7 @@ const friendly = message => Object.assign(new Error(message), { friendly: true }
 
 // Resolves once Firebase reports it is connected (".info/connected" is true), otherwise
 // rejects after maxMs. This is how we know we are really online BEFORE sending the delete.
-const waitForConnection = maxMs =>
+const waitForConnection = (maxMs, offlineMessage = MSG_OFFLINE) =>
   new Promise((resolve, reject) => {
     let off = null;
     let finished = false;
@@ -167,11 +167,11 @@ const waitForConnection = maxMs =>
       off?.();
       fn(value);
     };
-    const timer = setTimeout(() => done(reject, friendly(MSG_OFFLINE)), maxMs);
+    const timer = setTimeout(() => done(reject, friendly(offlineMessage)), maxMs);
     off = onValue(
       ref(db, '.info/connected'),
       snapshot => { if (snapshot.val() === true) done(resolve); },
-      () => done(reject, friendly(MSG_OFFLINE)),
+      () => done(reject, friendly(offlineMessage)),
     );
     if (finished) off();
   });
@@ -198,6 +198,42 @@ export async function deleteCloudRecord(ownerUid, recordId) {
     }
   } catch (error) {
     throw error?.friendly ? error : friendly(MSG_FAILED);
+  }
+}
+
+// ---- Retrieving this account's records from the cloud ----
+const MSG_RETRIEVE_OFFLINE = 'No internet connection. Connect to the internet to retrieve cloud records. Your records on this phone were not changed.';
+const MSG_RETRIEVE_LOGIN = 'Please log in again to retrieve cloud records. Your records on this phone were not changed.';
+const MSG_RETRIEVE_FAILED = 'Cloud records could not be retrieved. Your records on this phone were not changed. Please try again.';
+
+// Reads logs/<ownerUid> ONLY (never another path) and returns the records as an object keyed by
+// record id ({} when the account has none). Read-only: nothing is written to Firebase or the phone.
+// Throws an Error whose message can be shown to the user, and always returns Firebase to offline mode.
+export async function fetchCloudRecords(ownerUid) {
+  if (typeof ownerUid !== 'string' || !/^[^\/.#$\[\]]+$/.test(ownerUid)) throw friendly(MSG_RETRIEVE_FAILED);
+  try {
+    requireConfig();
+    goOnline(db);
+    try {
+      await auth.authStateReady?.();
+      const user = auth.currentUser;
+      // Only the signed-in EMAIL account that owns the records on screen may download them.
+      if (!user || user.isAnonymous || user.uid !== ownerUid) throw friendly(MSG_RETRIEVE_LOGIN);
+      await waitForConnection(6000, MSG_RETRIEVE_OFFLINE);
+      const snapshot = await withTimeout(get(ref(db, `logs/${ownerUid}`)), 15000, 'Download');
+      const value = snapshot.val();
+      if (value === null || value === undefined) return {};
+      if (Array.isArray(value)) {
+        // Firebase turns keys like 0,1,2 into an array; give it back as an object keyed by id.
+        return Object.fromEntries(value.map((item, index) => [String(index), item]).filter(([, item]) => item != null));
+      }
+      if (typeof value !== 'object') throw friendly(MSG_RETRIEVE_FAILED);
+      return value;
+    } finally {
+      goOffline(db);
+    }
+  } catch (error) {
+    throw error?.friendly ? error : friendly(MSG_RETRIEVE_FAILED);
   }
 }
 

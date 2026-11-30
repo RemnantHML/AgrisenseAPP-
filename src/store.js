@@ -2,7 +2,8 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { N_READINGS, THRESHOLDS_VERSION } from './data';
 import { samplingPlan } from './sampling';
-import { pushRecords, deleteCloudRecord } from './firebase';
+import { pushRecords, deleteCloudRecord, fetchCloudRecords } from './firebase';
+import { mergeCloudRecords } from './cloudMerge';
 const Ctx = createContext();
 export const useApp = () => useContext(Ctx);
 
@@ -153,6 +154,30 @@ export function AppProvider({ children }) {
     }
   };
 
+  // Downloads this email account's records from the cloud and merges them into the records on this phone
+  // (see cloudMerge.js). Manual only. It never deletes anything and never changes unsynced records.
+  // Resolves { added, marked, stale, skipped, total }, or null when the user switched account while it
+  // was running (the download is then thrown away, so it can never reach another account's records).
+  // Rejects with a readable message and changes nothing when offline, signed out, busy or failed.
+  const retrieveCloudRecords = async () => {
+    if (busyRef.current) throw new Error(BUSY_MESSAGE);
+    const retrieveOwner = ownerRef.current; // remember who started this, even if the owner changes while waiting
+    if (retrieveOwner === GUEST_OWNER) {
+      throw new Error('Cloud retrieval is available only when you are signed in with an email account. Guest records stay on this phone.');
+    }
+    if (!loadedRef.current) throw new Error('Your records are still loading. Try again in a moment.');
+    busyRef.current = true; // a sync or cloud deletion cannot start while this runs
+    try {
+      const cloud = await fetchCloudRecords(retrieveOwner); // throws if offline, signed out or Firebase refuses
+      if (ownerRef.current !== retrieveOwner || !loadedRef.current) return null;
+      const merged = mergeCloudRecords(recordsRef.current, cloud);
+      if (merged.changed) updateRecords(retrieveOwner, list => mergeCloudRecords(list, cloud).records); // latest list + ordered write
+      return { added: merged.added, marked: merged.marked, stale: merged.stale, skipped: merged.skipped, total: merged.records.length };
+    } finally {
+      busyRef.current = false;
+    }
+  };
+
   // Deletes ONE record of the current owner.
   //  - not uploaded, or uploaded in guest mode: removed from this phone only (no Firebase request)
   //  - uploaded under an email account: the Firebase copy is deleted FIRST; the phone copy is
@@ -183,7 +208,7 @@ export function AppProvider({ children }) {
   };
 
   return (
-    <Ctx.Provider value={{ owner, switchOwner, device, setDevice, plotArea, readings, setReadings, confirmSample, session, setSession, pref, setPref, records, saveRecord, deleteRecord, lastSync, sync }}>
+    <Ctx.Provider value={{ owner, switchOwner, device, setDevice, plotArea, readings, setReadings, confirmSample, session, setSession, pref, setPref, records, saveRecord, deleteRecord, lastSync, sync, retrieveCloudRecords }}>
       {children}
     </Ctx.Provider>
   );
