@@ -19,7 +19,7 @@ import {
   signOutAccount,
   currentAccountEmail,
 } from './firebase';
-import { PARAMS, ICON, N_AREAS } from './data';
+import { PARAMS, ICON, N_READINGS, INCOMPLETE_READINGS_MESSAGE } from './data';
 import { average, evaluateCrops, compatibleCrops, amendments, validate } from './analysis';
 import { currentSeason } from './season';
 import { MAX_ZONE_AREA, parsePlotArea, samplingPlan, formatArea, preparationSteps, CONSISTENCY_NOTE } from './sampling';
@@ -317,10 +317,13 @@ export function Connect({ navigation }) {
 }
 
 export function Monitor({ navigation }) {
-  const { device, areas, session, setSession } = useApp();
-  const done = areas.every(Boolean);
+  const { device, plotArea, readings, session, setSession } = useApp();
+  const plan = samplingPlan(plotArea); // null until a composite sample is confirmed
+  const savedCount = readings.filter(Boolean).length;
+  const done = savedCount === N_READINGS;
 
   const start = () => {
+    if (!plan) return; // measurement stays locked until the composite sample is ready
     if (!device) {
       Alert.alert('No device', 'Connect to an AgriSense device first.');
       navigation.navigate('Connect');
@@ -330,7 +333,7 @@ export function Monitor({ navigation }) {
       navigation.navigate('Average');
       return;
     }
-    navigation.navigate('Area', { index: areas.findIndex(area => !area) });
+    navigation.navigate('Area', { index: readings.findIndex(reading => !reading) });
   };
 
   return (
@@ -350,19 +353,47 @@ export function Monitor({ navigation }) {
         placeholder="Barangay, municipality"
         onChangeText={location => setSession({ ...session, location })}
       />
-      <H2>Sampling areas</H2>
-      {areas.map((area, index) => (
-        <Card key={index}>
-          <Row>
-            <Text>Area {index + 1}</Text>
-            <Tag text={area ? 'Collected ✓' : 'Pending'} kind={area ? 'ok' : 'warn'} />
-          </Row>
-        </Card>
-      ))}
-      <P>Collect {N_AREAS} points per hectare in a zigzag (W) pattern. Insert the probe fully at the same depth each time.</P>
-      <Btn title={done ? 'Analyze soil' : 'Start monitoring'} onPress={start} />
-      {/* Stage 1 preview only: lets you look at the sampling plan. It does not change the readings below. */}
-      <Btn title="Create sampling plan (preview)" outline onPress={() => navigation.navigate('SamplingGuide')} />
+
+      {!plan ? (
+        <>
+          <H2>Prepare the soil sample first</H2>
+          <P>Sensor readings are locked. Create a sampling plan, follow the soil preparation guide, then press "Composite sample is ready" to unlock them.</P>
+          <Btn title="Create sampling plan" onPress={() => navigation.navigate('SamplingGuide')} />
+        </>
+      ) : (
+        <>
+          <H2>Composite sample</H2>
+          <Card>
+            <Row>
+              <Text>Estimated plot area</Text>
+              <Text style={{ fontWeight: '700' }}>{formatArea(plan.area)} m²</Text>
+            </Row>
+            <Row>
+              <Text>Sampling holes</Text>
+              <Text style={{ fontWeight: '700' }}>{plan.holes}</Text>
+            </Row>
+            <Row>
+              <Text>Composite sample</Text>
+              <Tag text="Ready ✓" kind="ok" />
+            </Row>
+          </Card>
+
+          <H2>Sensor readings</H2>
+          <P>{savedCount} of {N_READINGS} sensor readings saved</P>
+          {readings.map((reading, index) => (
+            <Card key={index}>
+              <Row>
+                <Text>Sensor reading {index + 1}</Text>
+                <Tag text={reading ? 'Saved ✓' : 'Pending'} kind={reading ? 'ok' : 'warn'} />
+              </Row>
+            </Card>
+          ))}
+          <P>Take all {N_READINGS} sensor readings from the same prepared composite sample. Withdraw the probe and reinsert it at a different position each time, where possible.</P>
+          <Btn title={done ? 'Analyze soil' : savedCount === 0 ? 'Start monitoring' : 'Continue monitoring'} onPress={start} />
+          <Btn title="View soil preparation guide" outline onPress={() => navigation.navigate('SamplingPrep', { area: plan.area, review: true })} />
+          <Btn title="Change plot area" outline onPress={() => navigation.navigate('SamplingGuide')} />
+        </>
+      )}
     </Screen>
   );
 }
@@ -457,7 +488,9 @@ export function SamplingPlan({ route, navigation }) {
 }
 
 export function SamplingPrep({ route, navigation }) {
+  const { readings, confirmSample } = useApp();
   const plan = samplingPlan(route.params?.area);
+  const reviewOnly = route.params?.review === true; // opened again from Monitor: read the guide, change nothing
   if (!plan) {
     return (
       <Screen>
@@ -468,10 +501,27 @@ export function SamplingPrep({ route, navigation }) {
   }
   const steps = preparationSteps(plan.holes);
 
-  // Stage 1 preview: nothing is stored yet and measurement is not affected.
+  // Confirms this composite sample: stores the plot area (unlocking the sensor readings) and
+  // returns to Monitor. If readings are already saved they belong to the previous sample,
+  // so the user must agree to discard them first. Cancel changes nothing.
   const ready = () => {
-    navigation.popToTop();
-    navigation.navigate('Main', { screen: 'Monitor' });
+    const confirm = () => {
+      if (!confirmSample(plan.area)) return;
+      navigation.popToTop();
+      navigation.navigate('Main', { screen: 'Monitor' });
+    };
+    if (readings.some(Boolean)) {
+      Alert.alert(
+        'Discard current readings?',
+        'Confirming a new composite sample will discard the sensor readings you have already saved in this assessment.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Discard readings', style: 'destructive', onPress: confirm },
+        ],
+      );
+      return;
+    }
+    confirm();
   };
 
   return (
@@ -501,21 +551,26 @@ export function SamplingPrep({ route, navigation }) {
       </P>
       <P style={{ marginTop: 6 }}>{CONSISTENCY_NOTE}</P>
 
-      <P style={{ marginTop: 10 }}>Preview only: pressing the button below does not save anything or start sensor measurement yet.</P>
-      <Btn title="Composite sample is ready" onPress={ready} />
-      <Btn title="Back to sampling plan" outline onPress={() => navigation.goBack()} />
+      {reviewOnly ? (
+        <Btn title="Back to Monitor" outline onPress={() => navigation.goBack()} />
+      ) : (
+        <>
+          <Btn title="Composite sample is ready" onPress={ready} />
+          <Btn title="Back to sampling plan" outline onPress={() => navigation.goBack()} />
+        </>
+      )}
     </Screen>
   );
 }
 
 export function Area({ route, navigation }) {
-  const { index } = route.params;
-  const { areas, setAreas } = useApp();
+  const index = route.params?.index ?? 0;
+  const { plotArea, readings, setReadings } = useApp();
   const [reading, setReading] = useState(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    navigation.setOptions({ title: `Area ${index + 1} readings` });
+    navigation.setOptions({ title: `Sensor reading ${index + 1} of ${N_READINGS}` });
   }, [index, navigation]);
 
   const read = async () => {
@@ -536,15 +591,25 @@ export function Area({ route, navigation }) {
 
   const save = () => {
     if (!reading) return;
-    const nextAreas = [...areas];
-    nextAreas[index] = reading;
-    setAreas(nextAreas);
+    // Readings are saved strictly in order: this screen may only fill the next empty slot, so a
+    // reading can never be skipped, duplicated or overwritten (or saved with no confirmed sample).
+    if (!plotArea || readings.findIndex(item => !item) !== index) {
+      navigation.goBack();
+      return;
+    }
+    const nextReadings = [...readings];
+    nextReadings[index] = reading;
+    setReadings(nextReadings);
     navigation.goBack();
   };
 
   return (
     <Screen>
-      <H2>Reading from device</H2>
+      <H2>Sensor reading {index + 1} of {N_READINGS}</H2>
+      <P>
+        Take this reading from the same prepared composite sample.
+        {index > 0 ? ' Withdraw the probe and reinsert it at a different position in the same cup or bucket, where possible.' : ''}
+      </P>
       {reading ? (
         PARAMS.map(parameter => (
           <Card key={parameter.k}>
@@ -555,7 +620,7 @@ export function Area({ route, navigation }) {
           </Card>
         ))
       ) : (
-        <P>{busy ? 'Requesting a live reading from the ESP32…' : 'No reading yet. Insert the probe fully into the soil, then tap Read from device.'}</P>
+        <P>{busy ? 'Requesting a live reading from the ESP32…' : 'No reading yet. Insert the probe into the prepared soil, then tap Read from device.'}</P>
       )}
       <Btn title={busy ? 'Reading…' : 'Read from device'} outline onPress={read} disabled={busy} />
       <Row style={{ gap: 10 }}>
@@ -567,10 +632,10 @@ export function Area({ route, navigation }) {
 }
 
 export function Average({ navigation }) {
-  const { areas } = useApp();
-  const avg = average(areas);
+  const { readings } = useApp();
+  const avg = average(readings);
   if (!avg) {
-    return <Screen><P>Collect all {N_AREAS} areas first.</P></Screen>;
+    return <Screen><P>{INCOMPLETE_READINGS_MESSAGE}</P></Screen>;
   }
   const evaluation = evaluateCrops(avg);
   if (!evaluation) {
@@ -580,7 +645,7 @@ export function Average({ navigation }) {
 
   return (
     <Screen>
-      <H2>Average results ({N_AREAS} areas)</H2>
+      <H2>Average results ({N_READINGS} sensor readings)</H2>
       {PARAMS.map(parameter => (
         <Card key={parameter.k}>
           <Row>
@@ -607,9 +672,9 @@ export function Average({ navigation }) {
 }
 
 export function Crops({ navigation }) {
-  const { areas, pref, setPref } = useApp();
-  const avg = average(areas);
-  if (!avg) return <Screen><P>Collect all {N_AREAS} areas first.</P></Screen>;
+  const { readings, pref, setPref } = useApp();
+  const avg = average(readings);
+  if (!avg) return <Screen><P>{INCOMPLETE_READINGS_MESSAGE}</P></Screen>;
   const evaluation = evaluateCrops(avg);
   if (!evaluation) {
     return <Screen><P>The averaged readings could not be evaluated. Retake the readings and try again.</P></Screen>;
@@ -645,9 +710,9 @@ export function Crops({ navigation }) {
 }
 
 export function Amend({ navigation }) {
-  const { areas, pref, saveRecord } = useApp();
-  const avg = average(areas);
-  if (!avg) return <Screen><P>Collect all {N_AREAS} areas first.</P></Screen>;
+  const { readings, pref, saveRecord } = useApp();
+  const avg = average(readings);
+  if (!avg) return <Screen><P>{INCOMPLETE_READINGS_MESSAGE}</P></Screen>;
 
   // The list shown on this screen. The SAME list is saved with the record, so a saved
   // record always holds exactly what the user saw (label, status and tip as displayed).
@@ -776,6 +841,7 @@ export function RecordDetail({ route, navigation }) {
       <Card>
         <DetailRow label="Assessment name" value={record.name || 'Untitled session'} />
         <DetailRow label="Location" value={record.location || 'Not provided'} />
+        <DetailRow label="Estimated plot area" value={typeof record.plotArea === 'number' && Number.isFinite(record.plotArea) && record.plotArea > 0 ? `${formatArea(record.plotArea)} m²` : 'Not recorded'} />
         <DetailRow label="Date" value={dateText} />
         <DetailRow label="Preferred crop" value={preferredText} />
         <DetailRow label="Compatible crops" value={compatibleText} />

@@ -1,4 +1,4 @@
-import { PARAMS, TH, SUG, N_AREAS } from './data';
+import { PARAMS, TH, SUG, N_READINGS } from './data';
 
 // Process 2.0: reject null / non-numeric / out-of-range readings
 export function validate(r) {
@@ -6,12 +6,14 @@ export function validate(r) {
   return PARAMS.every(({ k, max }) => typeof r[k] === 'number' && !isNaN(r[k]) && r[k] >= 0 && r[k] <= max);
 }
 
-// Arithmetic mean per parameter across all sampling points, calculated from the
+// Arithmetic mean per parameter across the sensor readings, calculated from the
 // original readings. No display rounding. The only rounding is a 6-decimal
 // cleanup that removes floating-point noise (e.g. 5.499999999999999 -> 5.5).
-export function average(areas) {
-  const valid = areas.filter(Boolean);
-  if (valid.length < N_AREAS) return null;
+// Needs EXACTLY N_READINGS (3) valid readings: fewer, more, or any missing or invalid
+// reading returns null, so analysis stays blocked.
+export function average(readings) {
+  if (!Array.isArray(readings) || readings.length !== N_READINGS || !readings.every(validate)) return null;
+  const valid = readings;
   const avg = {};
   PARAMS.forEach(({ k }) => {
     const m = valid.reduce((s, a) => s + a[k], 0) / valid.length;
@@ -44,7 +46,7 @@ export const THRESHOLD_STATUS = {
 // time, and keeps the full details. Pure: reads its input, changes nothing, has
 // no side effects. Does not round: it compares exactly the numbers it receives.
 // Returns null when the averages are missing or invalid (same convention as
-// average(), which returns null until all sampling areas are collected).
+// average(), which returns null until all sensor readings are collected).
 export function evaluateCrops(avg) {
   if (!avg) return null;
   const hasAllValues = PARAMS.every(({ k }) => typeof avg[k] === 'number' && Number.isFinite(avg[k]));

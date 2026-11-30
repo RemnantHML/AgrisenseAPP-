@@ -1,5 +1,9 @@
 export const THRESHOLDS_VERSION = 'prelim-2026-05'; // bump when thresholds change
-export const N_AREAS = 5; // 5 sampling points per hectare (zigzag/W pattern)
+// Every assessment uses exactly this many electronic sensor readings, all taken from the same
+// prepared composite soil sample. This is NOT the number of sampling holes (that is 1 to 6 and
+// only guides how the soil sample is collected; see sampling.js).
+export const N_READINGS = 3;
+export const INCOMPLETE_READINGS_MESSAGE = `Complete all ${N_READINGS} sensor readings before analysis.`;
 
 export const PARAMS = [
   { k: 'N', label: 'Nitrogen (N)', unit: 'mg/kg', max: 1999 },

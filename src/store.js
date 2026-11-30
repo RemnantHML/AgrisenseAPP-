@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { N_AREAS, THRESHOLDS_VERSION } from './data';
+import { N_READINGS, THRESHOLDS_VERSION } from './data';
+import { samplingPlan } from './sampling';
 import { pushRecords, deleteCloudRecord } from './firebase';
 const Ctx = createContext();
 export const useApp = () => useContext(Ctx);
@@ -10,6 +11,8 @@ export const useApp = () => useContext(Ctx);
 // before accounts existed stay visible and nothing needs to be migrated.
 // An email account will use its own keys: records:<uid> and lastSync:<uid>.
 export const GUEST_OWNER = 'guest';
+
+const emptyReadings = () => Array(N_READINGS).fill(null);
 const BUSY_MESSAGE = 'A sync or deletion is already running. Please wait a moment and try again.';
 
 export const storageKeys = owner =>
@@ -22,7 +25,12 @@ export function AppProvider({ children }) {
   const ownerRef = useRef(GUEST_OWNER); // always the CURRENT owner, even inside slow async work
   const [loadId, setLoadId] = useState(0); // bumped on every switch so records reload even for the same owner
   const [device, setDevice] = useState(null);
-  const [areas, setAreas] = useState(Array(N_AREAS).fill(null));
+  // The assessment in progress. It lives only in memory (never stored), so closing the app discards it.
+  // plotArea = the estimated plot area (m²) of the confirmed composite sample; null means no sample is
+  // confirmed yet, which keeps sensor measurement locked.
+  // readings = exactly N_READINGS (3) sensor readings from that one prepared composite sample.
+  const [plotArea, setPlotArea] = useState(null);
+  const [readings, setReadings] = useState(emptyReadings);
   const [session, setSession] = useState({ name: '', location: '' });
   const [pref, setPref] = useState('Rice');
   const [records, setRecords] = useState([]);
@@ -93,7 +101,8 @@ export function AppProvider({ children }) {
     loadedRef.current = false;
     setRecords([]);
     setLastSync(null);
-    setAreas(Array(N_AREAS).fill(null));
+    setReadings(emptyReadings());
+    setPlotArea(null);
     setSession({ name: '', location: '' });
     setPref('Rice');
     setOwner(nextOwner);
@@ -105,10 +114,23 @@ export function AppProvider({ children }) {
   const saveRecord = (avg, compatible, amendments) => {
     const record = { id: String(Date.now()), name: session.name || 'Untitled session', location: session.location,
       date: new Date().toISOString(), avg, pref, compatible, ...(Array.isArray(amendments) ? { amendments } : {}),
-      areas, thresholdsVersion: THRESHOLDS_VERSION, synced: false };
+      ...(typeof plotArea === 'number' ? { plotArea } : {}),
+      areas: readings, thresholdsVersion: THRESHOLDS_VERSION, synced: false };
     updateRecords(ownerRef.current, list => [record, ...list]);
-    setAreas(Array(N_AREAS).fill(null));
+    setReadings(emptyReadings());
+    setPlotArea(null);
     setSession({ name: '', location: '' });
+  };
+
+  // The user pressed "Composite sample is ready" for a plan with this plot area. Stores the area (which
+  // unlocks measurement) and clears any earlier readings, because they belong to a different sample.
+  // The screen asks the user first when readings exist. Returns false (and changes nothing) when the
+  // area is not a valid plot area of 40 m² or less.
+  const confirmSample = area => {
+    if (!samplingPlan(area)) return false;
+    setPlotArea(area);
+    setReadings(emptyReadings());
+    return true;
   };
 
   // Offline-first: records stay on the phone until Firebase confirms the upload.
@@ -161,7 +183,7 @@ export function AppProvider({ children }) {
   };
 
   return (
-    <Ctx.Provider value={{ owner, switchOwner, device, setDevice, areas, setAreas, session, setSession, pref, setPref, records, saveRecord, deleteRecord, lastSync, sync }}>
+    <Ctx.Provider value={{ owner, switchOwner, device, setDevice, plotArea, readings, setReadings, confirmSample, session, setSession, pref, setPref, records, saveRecord, deleteRecord, lastSync, sync }}>
       {children}
     </Ctx.Provider>
   );
