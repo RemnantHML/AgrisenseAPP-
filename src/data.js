@@ -1,4 +1,4 @@
-export const THRESHOLDS_VERSION = 'prelim-2026-05'; // bump when thresholds change
+export const THRESHOLDS_VERSION = 'prelim-2026-12'; // bump when thresholds change
 // Every assessment uses exactly this many electronic sensor readings, all taken from the same
 // prepared composite soil sample. This is NOT the number of sampling holes (that is 1 to 6 and
 // only guides how the soil sample is collected; see sampling.js).
@@ -16,13 +16,15 @@ export const PARAMS = [
 
 // Preliminary thresholds (Section 3.3.3.2) -> [min, max]
 export const TH = {
-  Rice:      { N: [150, 250], P: [30, 60], K: [82, 246],  pH: [5.5, 7.0], M: [60, 80], T: [21, 35] },
+  Alugbati:  { N: [120, 180], P: [20, 40], K: [120, 180], pH: [5.5, 6.8], M: [60, 80], T: [22, 32] },
+  Tanglad:   { N: [100, 150], P: [15, 30], K: [100, 150], pH: [5.5, 7.5], M: [45, 65], T: [20, 32] },
+  Dahunan:   { N: [100, 150], P: [25, 50], K: [120, 180], pH: [6.0, 7.0], M: [60, 75], T: [15, 25] },
   Corn:      { N: [150, 250], P: [20, 50], K: [100, 180], pH: [5.5, 7.0], M: [50, 70], T: [18, 32] },
-  Banana:    { N: [180, 280], P: [20, 40], K: [200, 300], pH: [5.5, 6.5], M: [60, 75], T: [25, 35] },
-  Mango:     { N: [100, 200], P: [20, 45], K: [120, 200], pH: [5.5, 7.5], M: [40, 60], T: [24, 35] },
   Pineapple: { N: [100, 200], P: [15, 35], K: [180, 280], pH: [4.5, 6.5], M: [45, 65], T: [20, 30] },
 };
-export const ICON = { Rice: '🌾', Corn: '🌽', Banana: '🍌', Mango: '🥭', Pineapple: '🍍' };
+// Icons are display-only. Records saved earlier with Rice, Banana or Mango simply show the name
+// without an icon (the screens already allow a missing icon).
+export const ICON = { Alugbati: '🥬', Tanglad: '🌿', Dahunan: '🍃', Corn: '🌽', Pineapple: '🍍' };
 
 // [if below min, if above max] (Section 3.3.3.5)
 export const SUG = {

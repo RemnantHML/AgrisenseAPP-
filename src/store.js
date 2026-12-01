@@ -33,7 +33,7 @@ export function AppProvider({ children }) {
   const [plotArea, setPlotArea] = useState(null);
   const [readings, setReadings] = useState(emptyReadings);
   const [session, setSession] = useState({ name: '', location: '' });
-  const [pref, setPref] = useState('Rice');
+  const [pref, setPref] = useState('Alugbati');
   const [records, setRecords] = useState([]);
   const [lastSync, setLastSync] = useState(null);
 
@@ -105,7 +105,7 @@ export function AppProvider({ children }) {
     setReadings(emptyReadings());
     setPlotArea(null);
     setSession({ name: '', location: '' });
-    setPref('Rice');
+    setPref('Alugbati');
     setOwner(nextOwner);
     setLoadId(id => id + 1);
   };
